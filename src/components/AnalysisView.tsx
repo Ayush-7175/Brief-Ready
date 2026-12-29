@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,14 +8,17 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   HelpCircle,
   ShieldAlert,
   ShieldCheck,
+  X,
 } from "lucide-react";
-import type { AnalysisResult, UserClarification } from "@/lib/schema";
+import type { AnalysisResult, RiskLevel, UserClarification } from "@/lib/schema";
+import { RISK_ORDER } from "@/lib/schema";
 import { EvidenceRail } from "./EvidenceRail";
 import MagicBento, { type MagicBentoItem } from "./MagicBento";
-import { ProvenanceBadge, RiskBadge } from "./ProvenanceBadge";
+import { RiskBadge } from "./ProvenanceBadge";
 
 interface AnalysisViewProps {
   analysis: AnalysisResult;
@@ -24,6 +27,8 @@ interface AnalysisViewProps {
   onSelectFinding: (id: string | null) => void;
   onBackToInput: () => void;
   onContinueToBrief: () => void;
+  onSaveClarification: (entry: { targetItemId: string; targetKind: "unclear" | "missing"; item: string; question: string; answer: string }) => void;
+  onRemoveClarification: (targetItemId: string) => void;
 }
 
 export function AnalysisView({
@@ -33,8 +38,13 @@ export function AnalysisView({
   onSelectFinding,
   onBackToInput,
   onContinueToBrief,
+  onSaveClarification,
+  onRemoveClarification,
 }: AnalysisViewProps) {
   const [showRejected, setShowRejected] = useState(false);
+  const [railOpen, setRailOpen] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
 
   const clarificationMap = useMemo(
     () => new Map(clarifications.map((c) => [c.targetItemId, c])),
@@ -42,6 +52,34 @@ export function AnalysisView({
   );
 
   const { validationStats, unverifiedFindings } = analysis;
+
+  const draftAnswer = useCallback(
+    (id: string) => draftAnswers[id] ?? "",
+    [draftAnswers]
+  );
+
+  const setDraftAnswer = useCallback(
+    (id: string, value: string) => {
+      setDraftAnswers((prev) => ({ ...prev, [id]: value }));
+    },
+    []
+  );
+
+  const saveDraft = useCallback(
+    (id: string, item: { targetKind: "unclear" | "missing"; item: string; question: string }) => {
+      const answer = draftAnswer(id).trim();
+      if (!answer) return;
+      onSaveClarification({
+        targetItemId: id,
+        targetKind: item.targetKind,
+        item: item.item,
+        question: item.question,
+        answer,
+      });
+      setDraftAnswer(id, "");
+    },
+    [draftAnswer, onSaveClarification, setDraftAnswer]
+  );
 
   const columnItems = useMemo<MagicBentoItem[]>(
     () => [
@@ -67,10 +105,14 @@ export function AnalysisView({
 
             <div className="space-y-2.5">
               {analysis.confirmed.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-line px-3 py-4 text-xs text-ink-soft">
-                  No requirements had a verified explicit quote in the original
-                  request.
-                </p>
+                <div className="rounded-lg border border-dashed border-line bg-paper/60 px-4 py-6 text-center">
+                  <CheckCircle2 className="mx-auto h-6 w-6 mb-2 text-line-strong" aria-hidden="true" />
+                  <p className="text-xs font-medium text-ink-muted">No confirmed items</p>
+                  <p className="mt-0.5 text-[10px] text-ink-soft">
+                    No requirements had a verified explicit quote in the original
+                    request.
+                  </p>
+                </div>
               ) : (
                 analysis.confirmed.map((item) => {
                   const isActive = activeFindingId === item.id;
@@ -82,7 +124,7 @@ export function AnalysisView({
                       onMouseEnter={() => onSelectFinding(item.id)}
                       className={`w-full rounded-xl border p-3 text-left transition-all ${
                         isActive
-                          ? "border-confirmed-ink bg-confirmed-bg/70 ring-2 ring-confirmed-ink/20"
+                          ? "border-confirmed-ink bg-confirmed-bg/70 ring-2 ring-confirmed-ink/20 shadow-sm"
                           : "border-line bg-paper/90 hover:border-confirmed-border hover:bg-confirmed-bg/35"
                       }`}
                     >
@@ -98,12 +140,6 @@ export function AnalysisView({
                         <p className="font-mono text-[11px] leading-snug text-confirmed-ink">
                           &ldquo;{item.evidence}&rdquo;
                         </p>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <ProvenanceBadge provenance="original_confirmed" compact />
-                        <span className="font-mono text-[9px] uppercase tracking-[0.06em] text-ink-soft">
-                          {item.evidenceSpan.start}–{item.evidenceSpan.end}
-                        </span>
                       </div>
                     </button>
                   );
@@ -133,56 +169,97 @@ export function AnalysisView({
               </span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {analysis.unclear.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-line px-3 py-4 text-xs text-ink-soft">
-                  No ambiguous phrases were flagged in the original request.
-                </p>
+                <div className="rounded-lg border border-dashed border-line bg-paper/60 px-4 py-6 text-center">
+                  <AlertTriangle className="mx-auto h-6 w-6 mb-2 text-line-strong" aria-hidden="true" />
+                  <p className="text-xs font-medium text-ink-muted">No unclear items</p>
+                  <p className="mt-0.5 text-[10px] text-ink-soft">
+                    No ambiguous phrases were flagged in the original request.
+                  </p>
+                </div>
               ) : (
                 analysis.unclear.map((item) => {
                   const isActive = activeFindingId === item.id;
                   const userAnswer = clarificationMap.get(item.id);
+                  const hasAnswer = !!userAnswer;
                   return (
-                    <button
+                    <div
                       key={item.id}
-                      type="button"
-                      onClick={() => onSelectFinding(isActive ? null : item.id)}
-                      onMouseEnter={() => onSelectFinding(item.id)}
-                      className={`w-full rounded-xl border p-3 text-left transition-all ${
+                      className={`rounded-xl border p-3 text-left transition-all ${
                         isActive
-                          ? "border-unclear-ink bg-unclear-bg/70 ring-2 ring-unclear-ink/20"
+                          ? "border-unclear-ink bg-unclear-bg/70 ring-2 ring-unclear-ink/20 shadow-sm"
                           : "border-line bg-paper/90 hover:border-unclear-border hover:bg-unclear-bg/35"
                       }`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-1.5">
+                      <div className="flex flex-wrap items-start justify-between gap-1.5 mb-1">
                         <span className="text-[13px] font-semibold leading-snug text-ink">
                           {item.item}
                         </span>
                         <RiskBadge risk={item.risk} />
                       </div>
-                      <div className="mt-2 rounded-lg border border-unclear-border/80 bg-unclear-bg px-2.5 py-1.5">
+                      <div className="mb-2 rounded-lg border border-unclear-border/80 bg-unclear-bg px-2.5 py-1.5">
                         <p className="font-mono text-[11px] leading-snug text-unclear-ink">
                           &ldquo;{item.evidence}&rdquo;
                         </p>
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                         {item.reason}
                       </p>
-                      {userAnswer && (
-                        <div className="mt-2 rounded-md border border-user-border bg-user-bg px-2.5 py-1.5 text-[11px] text-user-ink">
-                          <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.06em]">
-                            User clarification:
-                          </span>{" "}
-                          {userAnswer.answer}
+                      {hasAnswer ? (
+                        <div className="mt-2 flex items-center gap-2 rounded-md border border-user-border bg-user-bg px-2.5 py-1.5 text-[11px] text-user-ink">
+                          <span className="flex-1 font-mono text-[10.5px]">{userAnswer.answer}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveClarification(item.id);
+                            }}
+                            className="rounded-md p-1 text-missing-ink/60 transition-colors hover:bg-red-50/50"
+                            title="Remove clarification"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
                         </div>
+                      ) : (
+                        <>
+                          <div className="mt-2.5 flex gap-2">
+                            <input
+                              type="text"
+                              value={draftAnswer(item.id)}
+                              onChange={(e) => setDraftAnswer(item.id, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  saveDraft(item.id, {
+                                    targetKind: "unclear",
+                                    item: item.item,
+                                    question: item.question,
+                                  });
+                                }
+                              }}
+                              placeholder={item.question}
+                              title={item.question}
+                              className="flex-1 rounded-md border border-line bg-paper px-2.5 py-1.5 text-[11.5px] text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-soft/60"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                saveDraft(item.id, {
+                                  targetKind: "unclear",
+                                  item: item.item,
+                                  question: item.question,
+                                })
+                              }
+                              disabled={!draftAnswer(item.id).trim()}
+                              className="rounded-md bg-accent px-2.5 py-1.5 text-[10.5px] font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent-hover transition-colors"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </>
                       )}
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <ProvenanceBadge provenance="original_unclear" compact />
-                        <span className="font-mono text-[9px] uppercase tracking-[0.06em] text-ink-soft">
-                          {item.evidenceSpan.start}–{item.evidenceSpan.end}
-                        </span>
-                      </div>
-                    </button>
+                    </div>
                   );
                 })
               )}
@@ -210,25 +287,29 @@ export function AnalysisView({
               </span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <p className="text-[11px] leading-relaxed text-ink-soft">
-                Missing does not mean required. These items were not settled in
-                the message — ask instead of silently adding them.
+                Not in the original request — ask before assuming scope.
               </p>
 
               {analysis.missing.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-line px-3 py-4 text-xs text-ink-soft">
-                  No major missing decisions flagged.
-                </p>
+                <div className="rounded-lg border border-dashed border-line bg-paper/60 px-4 py-6 text-center">
+                  <HelpCircle className="mx-auto h-6 w-6 mb-2 text-line-strong" aria-hidden="true" />
+                  <p className="text-xs font-medium text-ink-muted">No missing items</p>
+                  <p className="mt-0.5 text-[10px] text-ink-soft">
+                    No major missing decisions flagged.
+                  </p>
+                </div>
               ) : (
                 analysis.missing.map((item) => {
                   const userAnswer = clarificationMap.get(item.id);
+                  const hasAnswer = !!userAnswer;
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-line bg-paper/90 p-3"
+                      className="rounded-xl border border-line bg-paper/90 p-3 transition-all hover:border-missing-border hover:bg-missing-bg/30"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-1.5">
+                      <div className="flex flex-wrap items-start justify-between gap-1.5 mb-1">
                         <span className="text-[13px] font-semibold leading-snug text-ink">
                           {item.item}
                         </span>
@@ -237,19 +318,55 @@ export function AnalysisView({
                       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                         {item.reason}
                       </p>
-                      <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.05em] text-ink-soft">
-                        No quote — absent from original text
-                      </p>
-                      {userAnswer ? (
-                        <div className="mt-2 rounded-md border border-user-border bg-user-bg px-2.5 py-1.5 text-[11px] text-user-ink">
-                          <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.06em]">
-                            User clarification:
-                          </span>{" "}
-                          {userAnswer.answer}
+                      {hasAnswer ? (
+                        <div className="mt-2 flex items-center gap-2 rounded-md border border-user-border bg-user-bg px-2.5 py-1.5 text-[11px] text-user-ink">
+                          <span className="flex-1 font-mono text-[10.5px]">{userAnswer.answer}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveClarification(item.id);
+                            }}
+                            className="rounded-md p-1 text-missing-ink/60 transition-colors hover:bg-red-50/50"
+                            title="Remove clarification"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
                         </div>
                       ) : (
-                        <div className="mt-2">
-                          <ProvenanceBadge provenance="unresolved" compact />
+                        <div className="mt-2.5 flex gap-2">
+                          <input
+                            type="text"
+                            value={draftAnswer(item.id)}
+                            onChange={(e) => setDraftAnswer(item.id, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                saveDraft(item.id, {
+                                  targetKind: "missing",
+                                  item: item.item,
+                                  question: item.question,
+                                });
+                              }
+                            }}
+                            placeholder={item.question}
+                            title={item.question}
+                            className="flex-1 rounded-md border border-line bg-paper px-2.5 py-1.5 text-[11.5px] text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-soft/60"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              saveDraft(item.id, {
+                                targetKind: "missing",
+                                item: item.item,
+                                question: item.question,
+                              })
+                            }
+                            disabled={!draftAnswer(item.id).trim()}
+                            className="rounded-md bg-accent px-2.5 py-1.5 text-[10.5px] font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent-hover transition-colors"
+                          >
+                            Save
+                          </button>
                         </div>
                       )}
                     </div>
@@ -261,8 +378,41 @@ export function AnalysisView({
         ),
       },
     ],
-    [activeFindingId, analysis.confirmed, analysis.missing, analysis.unclear, clarificationMap, onSelectFinding]
+    [
+      activeFindingId,
+      analysis.confirmed,
+      analysis.missing,
+      analysis.unclear,
+      clarificationMap,
+      draftAnswers,
+      onSelectFinding,
+      onSaveClarification,
+      onRemoveClarification,
+    ]
   );
+
+  const copyOpenQuestions = useCallback(() => {
+    const openQuestions = [
+      ...analysis.unclear.filter((u) => !clarificationMap.has(u.id)),
+      ...analysis.missing.filter((m) => !clarificationMap.has(m.id)),
+    ].sort((a, b) => RISK_ORDER[a.risk] - RISK_ORDER[b.risk]);
+
+    const lines = [
+      "Thanks for sending this over. Before I confirm scope, timeline, and estimate, could you clarify a few details?",
+      "",
+    ];
+
+    openQuestions.forEach((q, idx) => {
+      lines.push(`${idx + 1}. ${q.question}`);
+    });
+
+    lines.push("", "Once you confirm these, I'll finalize the project brief.");
+
+    navigator.clipboard.writeText(lines.join("\n")).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  }, [analysis.unclear, analysis.missing, clarificationMap]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-9">
@@ -275,8 +425,7 @@ export function AnalysisView({
             Requirement analysis
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Every Confirmed and Unclear finding is deterministically linked to an
-            exact span in the original request. Missing decisions never invent quotes.
+            Quotes are verified against the original message; missing decisions stay open.
           </p>
         </div>
 
@@ -376,15 +525,30 @@ export function AnalysisView({
         </div>
       )}
 
-      {/* Main split workspace: sticky EvidenceRail + MagicBento 3-column grid */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(300px,360px)_1fr] lg:items-start">
-        <div className="lg:sticky lg:top-20">
+      {/* Main split workspace: Evidence Rail + 3-column grid */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(280px,340px)_1fr] lg:items-start">
+        {/* Evidence Rail with mobile collapsible drawer */}
+        <div
+          className={`lg:sticky lg:top-20 transition-all duration-300 ${
+            railOpen ? "" : "hidden lg:block"
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <button
+              type="button"
+              onClick={() => setRailOpen((prev) => !prev)}
+              className="rounded-md border border-line bg-paper px-2.5 py-1 text-[10px] font-medium text-ink-muted hover:bg-subtle transition-colors lg:hidden"
+            >
+              {railOpen ? "Hide source" : "Show source"}
+            </button>
+          </div>
           <EvidenceRail
             originalRequest={analysis.originalRequest}
             confirmed={analysis.confirmed}
             unclear={analysis.unclear}
             activeFindingId={activeFindingId}
             onSelectFinding={onSelectFinding}
+            title="Original client request"
           />
           <p className="mt-3 px-1 text-[11px] leading-relaxed text-ink-soft">
             {analysis.provider.mode === "sample"
@@ -393,21 +557,47 @@ export function AnalysisView({
           </p>
         </div>
 
-        <MagicBento
-          items={columnItems}
-          columns={3}
-          autoRows="auto"
-          gap={12}
-          radius={20}
-          theme="light"
-          glowColor="#1d4e89"
-          enableBorderGlow
-          enableSpotlight
-          spotlightRadius={300}
-          clickEffect
-          textAutoHide={false}
-          intro
-        />
+        <div className="flex-1 min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-ink">
+                Extracted requirements
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Verified against the client&apos;s original wording.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={copyOpenQuestions}
+              className="inline-flex items-center gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-xs font-semibold text-ink shadow-sm transition-colors hover:border-accent hover:bg-accent-soft/40"
+            >
+              {copied ? (
+                <CheckCircle2 className="h-4 w-4 text-confirmed-ink" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4 text-accent" aria-hidden="true" />
+              )}
+              <span>{copied ? "Copied to clipboard" : "Copy client questions"}</span>
+            </button>
+          </div>
+
+          <MagicBento
+            items={columnItems}
+            columns={3}
+            autoRows="auto"
+            className="items-start"
+            gap={12}
+            radius={20}
+            theme="light"
+            glowColor="#1d4e89"
+            enableBorderGlow
+            enableSpotlight
+            spotlightRadius={300}
+            clickEffect
+            textAutoHide={false}
+            intro
+          />
+        </div>
       </div>
     </div>
   );

@@ -32,6 +32,21 @@
 - **AI Provider**: OpenAI API behind an extensible provider abstraction (`src/lib/ai/`)
 - **Testing**: Vitest
 
+## One-Click Windows Executable
+
+Double-click `BriefReady.exe` in the project root to start both the frontend and backend API routes together:
+- Automatically creates `.env.local` from `.env.example` if missing
+- Installs `node_modules` or builds `.next` automatically when missing
+- Starts the production server on `http://localhost:3000` (or next free port `3001–3020`)
+- Waits until `/api/health` is ready, then opens your default browser
+- Closing the window or pressing `Ctrl+C` cleanly stops the server process tree
+
+Optional flags:
+- `BriefReady.exe --rebuild` — force a fresh `npm run build` before starting
+- `BriefReady.exe --dev` — start in `next dev` mode instead of production mode
+
+Source code for the launcher is at `launcher/BriefReadyLauncher.cs`.
+
 ## Local Setup
 
 1. Install dependencies:

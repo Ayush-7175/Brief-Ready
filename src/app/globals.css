@@ -33,6 +33,21 @@
   --color-user-border: #b9cfe9;
   --color-user-ink: #1a497a;
 
+  --color-risk-high-bg: #fbecec;
+  --color-risk-high-border: #e7a7a3;
+  --color-risk-high-ink: #8e2723;
+
+  --color-risk-medium-bg: #fdf4dc;
+  --color-risk-medium-border: #e3c97e;
+  --color-risk-medium-ink: #7a4b00;
+
+  --color-risk-low-bg: #e9f3ec;
+  --color-risk-low-border: #a8d5b3;
+  --color-risk-low-ink: #1f6b3e;
+
+  --color-shadow-sm: 0 1px 2px rgba(20, 32, 48, 0.04);
+  --color-shadow-md: 0 4px 6px -1px rgba(20, 32, 48, 0.06), 0 2px 4px -1px rgba(20, 32, 48, 0.03);
+
   --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
   --font-sans: var(--font-ibm-plex-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -67,6 +82,49 @@
   background-color: var(--color-paper);
   border: 1px solid var(--color-line);
   box-shadow: 0 1px 2px rgba(20, 32, 48, 0.04);
+}
+
+.card-professional {
+  background-color: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  box-shadow: var(--color-shadow-sm);
+}
+
+.drop-zone {
+  border: 2px dashed var(--color-line);
+  border-radius: 12px;
+  background-color: var(--color-canvas);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.drop-zone.drag-active {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+}
+
+.badge-provenance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.badge-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 @media (prefers-reduced-motion: reduce) {

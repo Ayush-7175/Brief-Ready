@@ -15,3 +15,6 @@ next-env.d.ts
 coverage/
 *.log
 .DS_Store
+
+# Local context mapping (uncommitted working copy of the repo for context)
+.context/

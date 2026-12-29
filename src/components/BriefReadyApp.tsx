@@ -9,9 +9,9 @@ import type {
   QuestionEntry,
   UserClarification,
 } from "@/lib/schema";
-import { AnalysisLoadingOverlay } from "./AnalysisLoadingOverlay";
 import { AnalysisView } from "./AnalysisView";
 import { BriefView } from "./BriefView";
+import { AnalysisViewSkeleton, BriefViewSkeleton } from "./LoadingSkeletons";
 import { RequestInputView } from "./RequestInputView";
 
 type Step = "input" | "analysis" | "brief";
@@ -27,6 +27,7 @@ export function BriefReadyApp() {
   const [requestText, setRequestText] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [editedOverview, setEditedOverview] = useState("");
+  const [lastEditedAt, setLastEditedAt] = useState<string | null>(null);
   const [clarifications, setClarifications] = useState<UserClarification[]>([]);
   const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -77,6 +78,7 @@ export function BriefReadyApp() {
       const next: AnalysisResult = data.analysis;
       setAnalysis(next);
       setEditedOverview(next.projectOverview);
+      setLastEditedAt(new Date().toISOString());
       setClarifications([]);
       setActiveFindingId(null);
       setStep("analysis");
@@ -101,13 +103,20 @@ export function BriefReadyApp() {
     const next = buildSampleAnalysis(sample);
     setAnalysis(next);
     setEditedOverview(next.projectOverview);
+    setLastEditedAt(new Date().toISOString());
     setClarifications([]);
     setActiveFindingId(null);
     setStep("analysis");
   }
 
+  function handleChangeOverview(val: string) {
+    setEditedOverview(val);
+    setLastEditedAt(new Date().toISOString());
+  }
+
   function handleSaveClarification(entry: QuestionEntry, answer: string) {
     const now = new Date().toISOString();
+    setLastEditedAt(now);
     setClarifications((prev) => {
       const without = prev.filter((c) => c.targetItemId !== entry.targetItemId);
       return [
@@ -126,6 +135,7 @@ export function BriefReadyApp() {
   }
 
   function handleRemoveClarification(targetItemId: string) {
+    setLastEditedAt(new Date().toISOString());
     setClarifications((prev) =>
       prev.filter((c) => c.targetItemId !== targetItemId)
     );
@@ -161,6 +171,7 @@ export function BriefReadyApp() {
 
       const next: AnalysisResult = data.analysis;
       setAnalysis(next);
+      setLastEditedAt(new Date().toISOString());
       setClarifications((prev) =>
         reconcileClarificationsAfterReanalysis(prev, next)
       );
@@ -180,6 +191,7 @@ export function BriefReadyApp() {
     setStep("input");
     setAnalysis(null);
     setEditedOverview("");
+    setLastEditedAt(null);
     setClarifications([]);
     setActiveFindingId(null);
     setError(null);
@@ -196,6 +208,10 @@ export function BriefReadyApp() {
   const providerLabel = health
     ? `${health.provider} · ${health.model}`
     : "OpenAI";
+  const providerEnvHint =
+    health?.provider === "Cloudflare Workers AI"
+      ? "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN"
+      : "OPENAI_API_KEY";
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -262,46 +278,64 @@ export function BriefReadyApp() {
       </header>
 
       <main className="flex-1">
-        {step === "input" && (
-          <RequestInputView
-            requestText={requestText}
-            onChangeText={setRequestText}
-            onAnalyze={handleAnalyze}
-            onPreviewSample={handlePreviewSample}
-            isLoading={isLoading}
-            error={error}
-            providerConfigured={health ? health.configured : null}
-            providerLabel={providerLabel}
-          />
-        )}
+        {isLoading ? (
+          <AnalysisViewSkeleton />
+        ) : (
+          <>
+            {step === "input" && (
+              <RequestInputView
+                requestText={requestText}
+                onChangeText={setRequestText}
+                onAnalyze={handleAnalyze}
+                onPreviewSample={handlePreviewSample}
+                isLoading={isLoading}
+                error={error}
+                providerConfigured={health ? health.configured : null}
+                providerLabel={providerLabel}
+                providerEnvHint={providerEnvHint}
+              />
+            )}
 
-        {step === "analysis" && analysis && (
-          <AnalysisView
-            analysis={analysis}
-            clarifications={clarifications}
-            activeFindingId={activeFindingId}
-            onSelectFinding={setActiveFindingId}
-            onBackToInput={() => setStep("input")}
-            onContinueToBrief={() => setStep("brief")}
-          />
-        )}
+            {step === "analysis" && analysis && (
+              <AnalysisView
+                analysis={analysis}
+                clarifications={clarifications}
+                activeFindingId={activeFindingId}
+                onSelectFinding={setActiveFindingId}
+                onBackToInput={() => setStep("input")}
+                onContinueToBrief={() => setStep("brief")}
+                onSaveClarification={(entry) => {
+                  const { answer, ...rest } = entry;
+                  handleSaveClarification(rest as QuestionEntry, answer);
+                }}
+                onRemoveClarification={handleRemoveClarification}
+              />
+            )}
 
-        {step === "brief" && analysis && (
-          <BriefView
-            analysis={analysis}
-            editedOverview={editedOverview}
-            onChangeOverview={setEditedOverview}
-            clarifications={clarifications}
-            onSaveClarification={handleSaveClarification}
-            onRemoveClarification={handleRemoveClarification}
-            onReanalyzeWithAI={handleReanalyzeWithAI}
-            isReanalyzing={isReanalyzing}
-            reanalyzeError={reanalyzeError}
-            canUseLiveAI={Boolean(health?.configured)}
-            activeFindingId={activeFindingId}
-            onSelectFinding={setActiveFindingId}
-            onBackToAnalysis={() => setStep("analysis")}
-          />
+            {step === "brief" && analysis && (
+              isReanalyzing ? (
+                <BriefViewSkeleton />
+              ) : (
+                <BriefView
+                  analysis={analysis}
+                  editedOverview={editedOverview}
+                  onChangeOverview={handleChangeOverview}
+                  clarifications={clarifications}
+                  lastEditedAt={lastEditedAt}
+                  onSaveClarification={handleSaveClarification}
+                  onRemoveClarification={handleRemoveClarification}
+                  onReanalyzeWithAI={handleReanalyzeWithAI}
+                  isReanalyzing={isReanalyzing}
+                  reanalyzeError={reanalyzeError}
+                  canUseLiveAI={Boolean(health?.configured)}
+                  providerEnvHint={providerEnvHint}
+                  activeFindingId={activeFindingId}
+                  onSelectFinding={setActiveFindingId}
+                  onBackToAnalysis={() => setStep("analysis")}
+                />
+              )
+            )}
+          </>
         )}
       </main>
 
@@ -316,9 +350,6 @@ export function BriefReadyApp() {
           </span>
         </div>
       </footer>
-      {(isLoading || isReanalyzing) && (
-        <AnalysisLoadingOverlay mode={isReanalyzing ? "reanalyze" : "analyze"} />
-      )}
     </div>
   );
 }

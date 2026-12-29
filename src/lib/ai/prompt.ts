@@ -1,5 +1,39 @@
 import type { ProviderAnalyzeInput } from "./types";
 
+const JSON_SCHEMA = `{
+  "projectOverview": "string",
+  "confirmed": [
+    {
+      "id": "conf-1",
+      "item": "Short concise label",
+      "detail": "One short objective sentence",
+      "category": "deliverable | feature | constraint | timeline | design | responsibility | scope | other",
+      "evidence": "exact contiguous substring copied character-for-character from ORIGINAL_CLIENT_REQUEST"
+    }
+  ],
+  "unclear": [
+    {
+      "id": "unc-1",
+      "item": "Short concise label",
+      "evidence": "exact contiguous substring copied character-for-character from ORIGINAL_CLIENT_REQUEST",
+      "reason": "Why this phrasing is vague or unmeasurable",
+      "risk": "high | medium | low",
+      "riskRationale": "Why this affects scope, cost, timeline, or implementation",
+      "question": "Clear question for the client"
+    }
+  ],
+  "missing": [
+    {
+      "id": "miss-1",
+      "item": "Short concise label",
+      "reason": "What decision is absent from the original request",
+      "risk": "high | medium | low",
+      "riskRationale": "Why this affects scope, cost, timeline, or implementation",
+      "question": "Clear question for the client"
+    }
+  ]
+}`;
+
 export const SYSTEM_PROMPT = `You are BriefReady, a strict requirements-analysis engine for freelancers and small software teams.
 
 Your single most important rule:
@@ -35,40 +69,14 @@ If USER_CLARIFICATIONS_NOT_ORIGINAL_REQUEST are supplied:
 - NEVER move a clarified item into "confirmed" unless it was already explicitly stated in ORIGINAL_CLIENT_REQUEST.
 - Keep the original "unclear" or "missing" decision represented accurately if relevant, and use the user clarifications only to spot any NEW follow-up ambiguities or gaps they introduce.
 
-Return valid JSON ONLY matching this exact structure (no markdown fences, no extra keys):
-{
-  "projectOverview": "string",
-  "confirmed": [
-    {
-      "id": "conf-1",
-      "item": "Short concise label",
-      "detail": "One short objective sentence",
-      "category": "deliverable | feature | constraint | timeline | design | responsibility | scope | other",
-      "evidence": "exact contiguous substring from ORIGINAL_CLIENT_REQUEST"
-    }
-  ],
-  "unclear": [
-    {
-      "id": "unc-1",
-      "item": "Short concise label",
-      "evidence": "exact contiguous substring from ORIGINAL_CLIENT_REQUEST",
-      "reason": "Why this phrasing is vague or unmeasurable",
-      "risk": "high | medium | low",
-      "riskRationale": "Why this affects scope, cost, timeline, or implementation",
-      "question": "Clear question for the client"
-    }
-  ],
-  "missing": [
-    {
-      "id": "miss-1",
-      "item": "Short concise label",
-      "reason": "What decision is absent from the original request",
-      "risk": "high | medium | low",
-      "riskRationale": "Why this affects scope, cost, timeline, or implementation",
-      "question": "Clear question for the client"
-    }
-  ]
-}`;
+CRITICAL OUTPUT FORMAT: You must output ONLY valid JSON. No markdown headers. No bold text. No \`\`\`json fences. No explanatory text before or after. The entire response must be parseable as JSON.
+
+Exact required JSON structure (all fields required unless marked optional):
+
+${JSON_SCHEMA}
+
+EVIDENCE RULE (non-negotiable): Every "confirmed" and "unclear" item MUST have an "evidence" field containing a single contiguous, verbatim substring from ORIGINAL_CLIENT_REQUEST. "missing" items have NO evidence field. Do not paraphrase evidence. Do not invent evidence.`;
+
 
 export function buildUserPrompt(input: ProviderAnalyzeInput): string {
   const parts: string[] = [

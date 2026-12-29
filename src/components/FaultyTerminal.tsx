@@ -1,44 +1,44 @@
-'use client';
+"use client";
 
-import { useEffect, useRef } from 'react';
-import './FaultyTerminal.css';
+import { useEffect, useRef, type RefObject } from "react";
+import "./FaultyTerminal.css";
 
 const INTRO_SECONDS = 2;
 const MAX_CLICKS = 4;
-const CLICK_SECONDS = { glitch: 0.7, degauss: 1.6 };
+const CLICK_SECONDS: Record<"none" | "glitch" | "degauss", number> = { none: 1, glitch: 0.7, degauss: 1.6 };
 const GLYPHS = { blocks: 0, dots: 1, characters: 2 };
-const CLICKS = { none: 0, glitch: 1, degauss: 2 };
+const CLICKS: Record<"none" | "glitch" | "degauss", number> = { none: 0, glitch: 1, degauss: 2 };
 
 const FONT = [
-  ['.###.', '#..##', '#.#.#', '##..#', '.###.'],
-  ['..#..', '.##..', '..#..', '..#..', '.###.'],
-  ['####.', '....#', '.###.', '#....', '#####'],
-  ['####.', '....#', '.###.', '....#', '####.'],
-  ['#..#.', '#..#.', '#####', '...#.', '...#.'],
-  ['#####', '#....', '####.', '....#', '####.'],
-  ['.###.', '#....', '####.', '#...#', '.###.'],
-  ['#####', '....#', '...#.', '..#..', '..#..'],
-  ['.###.', '#...#', '.###.', '#...#', '.###.'],
-  ['.###.', '#...#', '.####', '....#', '.###.'],
-  ['.###.', '#...#', '#####', '#...#', '#...#'],
-  ['####.', '#...#', '####.', '#...#', '####.'],
-  ['.####', '#....', '#....', '#....', '.####'],
-  ['####.', '#...#', '#...#', '#...#', '####.'],
-  ['#####', '#....', '####.', '#....', '#####'],
-  ['#####', '#....', '####.', '#....', '#....'],
-  ['.....', '..#..', '.###.', '..#..', '.....'],
-  ['.....', '.....', '.###.', '.....', '.....'],
-  ['.#...', '..#..', '...#.', '..#..', '.#...'],
-  ['....#', '...#.', '..#..', '.#...', '#....'],
-  ['.....', '#.#.#', '.###.', '#.#.#', '.....'],
-  ['.....', '#####', '.....', '#####', '.....'],
-  ['.....', '.....', '.....', '.....', '#####']
+  [".###.", "#..##", "#.#.#", "##..#", ".###."],
+  ["..#..", ".##..", "..#..", "..#..", ".###."],
+  ["####.", "....#", ".###.", "#....", "#####"],
+  ["####.", "....#", ".###.", "....#", "####."],
+  ["#..#.", "#..#.", "#####", "...#.", "...#."],
+  ["#####", "#....", "####.", "....#", "####."],
+  [".###.", "#....", "####.", "#...#", ".###."],
+  ["#####", "....#", "...#.", "..#..", "..#.."],
+  [".###.", "#...#", ".###.", "#...#", ".###."],
+  [".###.", "#...#", ".####", "....#", ".###."],
+  [".###.", "#...#", "#####", "#...#", "#...#"],
+  ["####.", "#...#", "####.", "#...#", "####."],
+  [".####", "#....", "#....", "#....", ".####"],
+  ["####.", "#...#", "#...#", "#...#", "####."],
+  ["#####", "#....", "####.", "#....", "#####"],
+  ["#####", "#....", "####.", "#....", "#...."],
+  [".....", "..#..", ".###.", "..#..", "....."],
+  [".....", ".....", ".###.", ".....", "....."],
+  [".#...", "..#..", "...#.", "..#..", ".#..."],
+  ["....#", "...#.", "..#..", ".#...", "#...."],
+  [".....", "#.#.#", ".###.", "#.#.#", "....."],
+  [".....", "#####", ".....", "#####", "....."],
+  [".....", ".....", ".....", ".....", "#####"],
 ];
 
-const FONT_BITS = FONT.map(rows =>
+const FONT_BITS = FONT.map((rows) =>
   rows.reduce((bits, row, r) => {
     let value = bits;
-    for (let c = 0; c < 5; c++) if (row[c] === '#') value += 2 ** (r * 5 + c);
+    for (let c = 0; c < 5; c++) if (row[c] === "#") value += 2 ** (r * 5 + c);
     return value;
   }, 0)
 );
@@ -155,8 +155,8 @@ void main() {
 }`;
 
 const fontArray = `const uint FONT[${FONT_BITS.length}] = uint[${FONT_BITS.length}](${FONT_BITS.map(
-  bits => `${bits}u`
-).join(', ')});`;
+  (bits) => `${bits}u`
+).join(", ")})`;
 
 const MAIN_FRAGMENT = `#version 300 es
 precision highp float;
@@ -445,9 +445,10 @@ void main() {
   outColor = vec4(col, max(col.r, max(col.g, col.b)));
 }`;
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const clampNum = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
 
-const compile = (gl, type, source) => {
+const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, source);
@@ -457,7 +458,10 @@ const compile = (gl, type, source) => {
   return null;
 };
 
-const link = (gl, fragmentSource) => {
+const link = (
+  gl: WebGL2RenderingContext,
+  fragmentSource: string
+) => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
@@ -471,31 +475,67 @@ const link = (gl, fragmentSource) => {
     gl.deleteProgram(program);
     return null;
   }
-  const uniforms = {};
+  const uniforms: Record<string, WebGLUniformLocation | null> = {};
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < count; i++) {
     const info = gl.getActiveUniform(program, i);
     if (!info) continue;
-    const name = info.name.replace(/\[0\]$/, '');
+    const name = info.name.replace(/\[0\]$/, "");
     uniforms[name] = gl.getUniformLocation(program, name);
   }
   return { program, uniforms };
 };
 
-const hexToRgb = hex => {
-  let h = String(hex || '#ffffff')
-    .replace('#', '')
+const hexToRgb = (hex: string): [number, number, number] => {
+  let h = String(hex || "#ffffff")
+    .replace("#", "")
     .trim();
   if (h.length === 3 || h.length === 4)
     h = h
       .slice(0, 3)
-      .split('')
-      .map(c => c + c)
-      .join('');
+      .split("")
+      .map((c) => c + c)
+      .join("");
   const num = parseInt(h.slice(0, 6), 16);
   if (Number.isNaN(num)) return [1, 1, 1];
-  return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255];
+  return [
+    ((num >> 16) & 255) / 255,
+    ((num >> 8) & 255) / 255,
+    (num & 255) / 255,
+  ];
 };
+
+interface FaultyTerminalProps {
+  scale?: number;
+  gridMul?: [number, number];
+  digitSize?: number;
+  timeScale?: number;
+  pause?: boolean;
+  scanlineIntensity?: number;
+  glitchAmount?: number;
+  flickerAmount?: number;
+  noiseAmp?: number;
+  chromaticAberration?: number;
+  dither?: number | boolean;
+  curvature?: number;
+  tint?: string;
+  mouseReact?: boolean;
+  mouseStrength?: number;
+  pageLoadAnimation?: boolean;
+  brightness?: number;
+  glyphs?: "blocks" | "dots" | "characters";
+  glow?: number;
+  persistence?: number;
+  scramble?: number;
+  mouseGlow?: number;
+  vignette?: number;
+  clickEffect?: "none" | "glitch" | "degauss";
+  variation?: number;
+  lightMode?: boolean;
+  dpr?: number;
+  className?: string;
+  style?: React.CSSProperties;
+}
 
 export default function FaultyTerminal({
   scale = 1,
@@ -510,28 +550,28 @@ export default function FaultyTerminal({
   chromaticAberration = 0,
   dither = 0,
   curvature = 0.2,
-  tint = '#ffffff',
+  tint = "#ffffff",
   mouseReact = true,
   mouseStrength = 0.2,
   pageLoadAnimation = true,
   brightness = 1,
-  glyphs = 'blocks',
+  glyphs = "blocks",
   glow = 0.5,
   persistence = 0.5,
   scramble = 0.5,
   mouseGlow = 0.6,
   vignette = 0.25,
-  clickEffect = 'glitch',
+  clickEffect = "glitch",
   variation,
   lightMode = false,
   dpr,
-  className = '',
+  className = "",
   style,
   ...rest
-}) {
-  const containerRef = useRef(null);
-  const canvasRef = useRef(null);
-  const wakeRef = useRef(null);
+}: FaultyTerminalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const wakeRef = useRef<(() => void) | null>(() => {});
   const settings = {
     scale: Math.max(0.05, scale),
     gridX: Math.max(0.1, (gridMul?.[0] ?? 2) * 15),
@@ -544,7 +584,7 @@ export default function FaultyTerminal({
     flickerAmount,
     noiseAmp,
     chromaticAberration,
-    dither: typeof dither === 'boolean' ? (dither ? 1 : 0) : dither,
+    dither: typeof dither === "boolean" ? (dither ? 1 : 0) : dither,
     curvature,
     tint,
     mouseReact,
@@ -552,16 +592,16 @@ export default function FaultyTerminal({
     pageLoadAnimation,
     brightness,
     glyphs: GLYPHS[glyphs] ?? 0,
-    glow: clamp(glow, 0, 3),
-    persistence: clamp(persistence, 0, 1),
-    scramble: clamp(scramble, 0, 1),
-    mouseGlow: clamp(mouseGlow, 0, 1),
-    vignette: clamp(vignette, 0, 1),
+    glow: clampNum(glow, 0, 3),
+    persistence: clampNum(persistence, 0, 1),
+    scramble: clampNum(scramble, 0, 1),
+    mouseGlow: clampNum(mouseGlow, 0, 1),
+    vignette: clampNum(vignette, 0, 1),
     clickEffect: CLICKS[clickEffect] ?? 0,
     clickSeconds: CLICK_SECONDS[clickEffect] ?? 1,
     variation,
     lightMode,
-    dpr
+    dpr,
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -569,12 +609,12 @@ export default function FaultyTerminal({
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext('webgl2', {
+    const gl = canvas?.getContext("webgl2", {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
-      stencil: false
+      stencil: false,
     });
     if (!container || !canvas || !gl) return undefined;
     const cellShader = link(gl, CELL_FRAGMENT);
@@ -605,9 +645,10 @@ export default function FaultyTerminal({
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const view = { width: 1, height: 1, ratio: 1, columns: 1 };
-    const cells = { x: 0, y: 0, w: 1, h: 1, key: '' };
+    const cells = { x: 0, y: 0, w: 1, h: 1, key: "" };
     const pointer = { x: 0.5, y: 0.5, inside: false };
     const mouse = { x: 0.5, y: 0.5 };
     const clicks = new Float32Array(MAX_CLICKS * 4);
@@ -617,7 +658,7 @@ export default function FaultyTerminal({
     let current = 0;
     let fresh = true;
     const seedOffset = settingsRef.current.variation;
-    const initialOffset = typeof seedOffset === 'number' ? seedOffset * 10 : Math.random() * 100;
+    const initialOffset = typeof seedOffset === "number" ? seedOffset * 10 : Math.random() * 100;
     let iTime = initialOffset * settingsRef.current.timeScale;
     let introClock = settingsRef.current.pageLoadAnimation && !reduce ? 0 : 1;
     let raf = 0;
@@ -625,11 +666,13 @@ export default function FaultyTerminal({
     let visible = true;
     let quiet = 0;
 
-    const layoutCells = s => {
+    const layoutCells = (s: typeof settings) => {
       const reach = 1 + Math.max(0, s.curvature) * 2;
       const uvMin = 0.5 - 0.5 * reach;
       const uvMax = 0.5 + 0.5 * reach;
-      const margin = 0.06 * Math.max(1, Math.abs(s.glitchAmount)) * Math.max(1, Math.abs(s.flickerAmount)) + 0.2;
+      const margin =
+        0.06 * Math.max(1, Math.abs(s.glitchAmount)) * Math.max(1, Math.abs(s.flickerAmount)) +
+        0.2;
       const gridX = s.gridX * view.columns;
       const x0 = Math.floor((uvMin * s.scale - margin) * gridX) - 2;
       const x1 = Math.floor((uvMax * s.scale + margin) * gridX) + 2;
@@ -651,7 +694,7 @@ export default function FaultyTerminal({
       fresh = true;
     };
 
-    const stepCells = (s, decay) => {
+    const stepCells = (s: typeof settings, decay: number) => {
       const source = targets[current];
       const target = targets[1 - current];
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -742,11 +785,13 @@ export default function FaultyTerminal({
       wake();
     };
 
-    const frame = now => {
+    const frame = (now: number) => {
       raf = 0;
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
-      const dt = last ? clamp((now - last) / 1000, 0.001, 1 / 20) : 1 / 60;
+      const dt = last
+        ? clampNum((now - last) / 1000, 0.001, 1 / 20)
+        : 1 / 60;
       last = now;
       clock += dt;
       if (!s.pause && !reduce) iTime += dt * s.timeScale;
@@ -757,7 +802,8 @@ export default function FaultyTerminal({
       mouse.y += (targetY - mouse.y) * follow;
       hover += ((pointer.inside ? 1 : 0) - hover) * (1 - Math.exp(-dt / 0.35));
       for (let k = 0; k < MAX_CLICKS; k++) {
-        if (clicks[k * 4 + 3] > 0 && clock - clicks[k * 4 + 2] > s.clickSeconds) clicks[k * 4 + 3] = 0;
+        if (clicks[k * 4 + 3] > 0 && clock - clicks[k * 4 + 2] > s.clickSeconds)
+          clicks[k * 4 + 3] = 0;
       }
       layoutCells(s);
       const decay = s.persistence > 0 ? Math.exp(-dt / (0.08 + s.persistence * 1.4)) : 0;
@@ -780,14 +826,14 @@ export default function FaultyTerminal({
       }
     }
 
-    const locate = event => {
+    const locate = (event: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       const x = (event.clientX - rect.left) / Math.max(rect.width, 1);
       const y = 1 - (event.clientY - rect.top) / Math.max(rect.height, 1);
       return { x, y, inside: x >= 0 && x <= 1 && y >= 0 && y <= 1 };
     };
 
-    const onPointerMove = event => {
+    const onPointerMove = (event: PointerEvent) => {
       const { x, y, inside } = locate(event);
       const was = pointer.inside;
       pointer.inside = inside;
@@ -798,7 +844,7 @@ export default function FaultyTerminal({
       if (inside || was) wake();
     };
 
-    const onPointerDown = event => {
+    const onPointerDown = (event: PointerEvent) => {
       const s = settingsRef.current;
       const { x, y, inside } = locate(event);
       if (!inside || reduce || !s.clickEffect) return;
@@ -820,15 +866,15 @@ export default function FaultyTerminal({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       if (visible) wake();
     });
     intersection.observe(container);
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    document.documentElement.addEventListener('pointerleave', onPointerLeave);
-    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    document.addEventListener("visibilitychange", onVisibility);
     resize();
     wakeRef.current = wake;
 
@@ -837,10 +883,10 @@ export default function FaultyTerminal({
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      document.documentElement.removeEventListener('pointerleave', onPointerLeave);
-      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
       for (const target of targets) {
         gl.deleteTexture(target.rings);
         gl.deleteTexture(target.extra);
@@ -849,7 +895,7 @@ export default function FaultyTerminal({
       gl.deleteVertexArray(vao);
       gl.deleteProgram(cellShader.program);
       gl.deleteProgram(mainShader.program);
-      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
+      if (!canvas.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
   }, []);
 
@@ -860,7 +906,7 @@ export default function FaultyTerminal({
   return (
     <div
       ref={containerRef}
-      className={`faulty-terminal-container${className ? ` ${className}` : ''}`}
+      className={`faulty-terminal-container${className ? ` ${className}` : ""}`}
       style={style}
       {...rest}
     >

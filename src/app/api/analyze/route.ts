@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "OPENAI_API_KEY is not configured on this server. Add it to .env.local to run live analysis, or use the clearly labeled offline sample preview.",
+          `${provider.name} is not configured. Add the required credentials to .env.local to run live analysis, or use the clearly labeled offline sample preview.`,
         code: "PROVIDER_NOT_CONFIGURED",
       },
       { status: 503 }

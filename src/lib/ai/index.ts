@@ -1,4 +1,5 @@
 import { OpenAIAnalysisProvider } from "./openai";
+import { CloudflareAIAnalysisProvider } from "./cloudflare";
 import type { AnalysisProvider } from "./types";
 
 export {
@@ -17,6 +18,8 @@ export function getAnalysisProvider(): AnalysisProvider {
   const configured = (process.env.AI_PROVIDER ?? "openai").trim().toLowerCase();
 
   switch (configured) {
+    case "cloudflare":
+      return new CloudflareAIAnalysisProvider();
     case "openai":
     default:
       return new OpenAIAnalysisProvider();
