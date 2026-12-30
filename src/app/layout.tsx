@@ -1,6 +1,26 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, Newsreader } from "next/font/google";
+import { InitialLoadOverlay } from "@/components/InitialLoadOverlay";
 import "./globals.css";
+
+const INTRO_BOOTSTRAP = `
+(function () {
+  var root = document.documentElement;
+  try {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var seen = false;
+    try { seen = !!window.sessionStorage.getItem("briefready-intro-seen"); } catch (error) {}
+    if (!reduce && !seen) {
+      root.dataset.intro = "show";
+      root.dataset.introStarted = String(Math.round(performance.now()));
+    } else {
+      root.dataset.intro = "skip";
+    }
+  } catch (error) {
+    root.dataset.intro = "skip";
+  }
+})();
+`;
 
 const newsreader = Newsreader({
   subsets: ["latin"],
@@ -37,10 +57,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOTSTRAP }} />
+      </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         {children}
+        <InitialLoadOverlay />
       </body>
     </html>
   );
