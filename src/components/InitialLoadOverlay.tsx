@@ -9,15 +9,15 @@ const MIN_DISMISS_WAIT_MS = 180;
 const FADE_MS = 220;
 
 /**
- * Initial-load overlay with GradientASCII loaded via native dynamic import.
+ * Initial-load overlay.
  * - Once-per-session flag via sessionStorage
  * - Respects prefers-reduced-motion
- * - GradientASCII loads only on client after hydration
- * - SSR-safe, no WebGL dependency during build
+ * - Shows BriefReady wordmark only (no GradientASCII canvas)
+ * - Clears after hydration/fonts ready
+ * - SSR-safe, no WebGL dependency
  */
 export function InitialLoadOverlay() {
   const [mounted, setMounted] = useState(true);
-  const [canvasActive, setCanvasActive] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -40,15 +40,8 @@ export function InitialLoadOverlay() {
       // Storage can be unavailable in private browsing; the intro still runs once.
     }
 
-    // Native dynamic import - loads only on client
-    import(/* ssr: false */ "./reactbits/GradientASCII/GradientASCII")
-      .then((GradientASCII) => {
-        setCanvasActive(true);
-      })
-      .catch((err) => {
-        console.error("GradientASCII dynamic import failed:", err);
-        setCanvasActive(false);
-      });
+    setLeaving(true);
+    root.dataset.intro = "leaving";
 
     const startedAt = Number(root.dataset.introStarted || performance.now());
     const targetDismissAt = startedAt + INTRO_TOTAL_MS;
@@ -77,7 +70,6 @@ export function InitialLoadOverlay() {
       if (cancelled) return;
 
       setLeaving(true);
-      root.dataset.intro = "leaving";
       await sleep(FADE_MS);
       if (cancelled) return;
 
@@ -104,10 +96,7 @@ export function InitialLoadOverlay() {
       }`}
       aria-hidden="true"
     >
-      <div
-        className="relative flex flex-col items-center px-6 text-center"
-        style={{ opacity: canvasActive ? 1 : 0 }}
-      >
+      <div className="relative flex flex-col items-center px-6 text-center">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-white shadow-sm">
             <FileCheck2 className="h-5 w-5" aria-hidden="true" />
