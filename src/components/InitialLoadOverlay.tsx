@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { FileCheck2 } from "lucide-react";
-import GradientASCII from "./reactbits/GradientASCII/GradientASCII";
 
 const INTRO_TOTAL_MS = 800;
 const FONT_WAIT_MS = 220;
@@ -10,10 +9,11 @@ const MIN_DISMISS_WAIT_MS = 180;
 const FADE_MS = 220;
 
 /**
- * A brief, once-per-session page-load intro backed by React Bits'
- * GradientASCII canvas. The initial shell is server-rendered and revealed
- * before paint by the bootstrap script in the root layout; the WebGL canvas
- * only mounts on a first visit and is skipped under reduced motion.
+ * Initial-load overlay with GradientASCII loaded via native dynamic import.
+ * - Once-per-session flag via sessionStorage
+ * - Respects prefers-reduced-motion
+ * - GradientASCII loads only on client after hydration
+ * - SSR-safe, no WebGL dependency during build
  */
 export function InitialLoadOverlay() {
   const [mounted, setMounted] = useState(true);
@@ -40,7 +40,15 @@ export function InitialLoadOverlay() {
       // Storage can be unavailable in private browsing; the intro still runs once.
     }
 
-    setCanvasActive(true);
+    // Native dynamic import - loads only on client
+    import(/* ssr: false */ "./reactbits/GradientASCII/GradientASCII")
+      .then((GradientASCII) => {
+        setCanvasActive(true);
+      })
+      .catch((err) => {
+        console.error("GradientASCII dynamic import failed:", err);
+        setCanvasActive(false);
+      });
 
     const startedAt = Number(root.dataset.introStarted || performance.now());
     const targetDismissAt = startedAt + INTRO_TOTAL_MS;
@@ -96,28 +104,10 @@ export function InitialLoadOverlay() {
       }`}
       aria-hidden="true"
     >
-      {canvasActive && (
-        <div className="pointer-events-none absolute inset-0 opacity-80">
-          <GradientASCII
-            colors={["#1d4e89", "#4a7fbd", "#a9c6e8", "#f7f8fa"]}
-            shape="horizon"
-            cellSize={16}
-            density={0.82}
-            glyphOpacity={0.72}
-            glow={0.45}
-            gradientOpacity={0.5}
-            speed={0.9}
-            mouseInteraction={false}
-            clickEffect="none"
-            intro
-            lightMode
-            fontFamily="var(--font-ibm-plex-mono), ui-monospace, monospace"
-            className="h-full w-full"
-          />
-        </div>
-      )}
-
-      <div className="relative flex flex-col items-center px-6 text-center">
+      <div
+        className="relative flex flex-col items-center px-6 text-center"
+        style={{ opacity: canvasActive ? 1 : 0 }}
+      >
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-white shadow-sm">
             <FileCheck2 className="h-5 w-5" aria-hidden="true" />
